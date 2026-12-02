@@ -65,6 +65,12 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
+  const forwardedProto = request.headers.get("x-forwarded-proto");
+  const isHttps =
+    forwardedProto !== null
+      ? forwardedProto.split(",")[0].trim() === "https"
+      : request.nextUrl.protocol === "https:";
+
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
     cookies: {
       getAll() {
@@ -76,7 +82,10 @@ export async function middleware(request: NextRequest) {
           request,
         });
         cookiesToSet.forEach(({ name, value, options }) =>
-          response.cookies.set(name, value, options)
+          response.cookies.set(name, value, {
+            ...options,
+            secure: isHttps ? (options.secure ?? true) : false,
+          })
         );
       },
     },

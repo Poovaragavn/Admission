@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -33,16 +33,50 @@ export async function POST(req: NextRequest) {
     const password = parsed.data.password;
     const isEmail = identifier.includes("@");
 
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const hasAdmin =
-      Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL) &&
-      Boolean(serviceKey) &&
-      !serviceKey!.startsWith("PASTE_YOUR_");
 
-    const supabase = await createClient();
+    if (!supabaseUrl || !supabaseAnonKey) {
+      return NextResponse.json(
+        { error: "Supabase URL or anon key is not configured." },
+        { status: 503 }
+      );
+    }
+
+    const hasAdmin = Boolean(serviceKey) && !serviceKey!.startsWith("PASTE_YOUR_");
+    const forwardedProto = req.headers.get("x-forwarded-proto");
+    const isHttps =
+      forwardedProto !== null
+        ? forwardedProto.split(",")[0].trim() === "https"
+        : req.nextUrl.protocol === "https:";
+
+    const pendingCookies: Array<{ name: string; value: string; options: CookieOptions }> = [];
+
+    const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+      cookies: {
+        getAll() {
+          return req.cookies.getAll();
+        },
+        setAll(cookiesToSet: Array<{ name: string; value: string; options: CookieOptions }>) {
+          pendingCookies.push(...cookiesToSet);
+        },
+      },
+    });
+
+    function jsonWithCookies(payload: unknown, status = 200) {
+      const res = NextResponse.json(payload, { status });
+      pendingCookies.forEach(({ name, value, options }) => {
+        res.cookies.set(name, value, {
+          ...options,
+          // Allow cookies over http://192.168.x.x LAN testing on mobile browsers
+          secure: isHttps ? (options.secure ?? true) : false,
+        });
+      });
+      return res;
+    }
 
     if (isEmail) {
-      // Run signInWithPassword and active-status lookup concurrently to cut login latency in half
       const signInPromise = supabase.auth.signInWithPassword({
         email: identifier,
         password,
@@ -78,9 +112,9 @@ export async function POST(req: NextRequest) {
 
         if (!profileRow.is_active || (orgRecord && !orgRecord.is_active)) {
           await supabase.auth.signOut();
-          return NextResponse.json(
+          return jsonWithCookies(
             { error: "This account is deactivated. Contact your Main Consultant." },
-            { status: 403 }
+            403
           );
         }
       }
@@ -92,7 +126,7 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      return NextResponse.json({ ok: true });
+      return jsonWithCookies({ ok: true });
     }
 
     if (!hasAdmin) {
@@ -152,7 +186,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ ok: true });
+    return jsonWithCookies({ ok: true });
   } catch {
     return NextResponse.json({ error: "Unable to sign in. Please try again." }, { status: 500 });
   }

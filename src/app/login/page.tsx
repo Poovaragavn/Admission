@@ -1,9 +1,9 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Award,
@@ -65,27 +65,28 @@ export default function LoginPage() {
 }
 
 function LoginContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTo = searchParams.get("redirect") || "/dashboard";
+  const rawRedirect = searchParams.get("redirect") || "/dashboard";
+  const redirectTo =
+    rawRedirect.startsWith("/") && !rawRedirect.startsWith("//") ? rawRedirect : "/dashboard";
   const errorParam = searchParams.get("error");
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [activeHintId, setActiveHintId] = useState<string | null>(null);
 
   const activeHint = ADMISSION_HINTS.find((h) => h.id === activeHintId) ?? null;
 
-  useEffect(() => {
-    router.prefetch(redirectTo);
-  }, [router, redirectTo]);
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setFormError(null);
     if (!identifier.trim() || !password) {
-      toast.error("Please enter your email or username and password.");
+      const msg = "Please enter your email or username and password.";
+      setFormError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -94,6 +95,7 @@ function LoginContent() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({
           identifier: identifier.trim(),
           password,
@@ -102,15 +104,20 @@ function LoginContent() {
 
       const data = await res.json();
       if (!res.ok) {
-        toast.error(data.error || "Invalid credentials");
+        const msg = data.error || "Invalid credentials";
+        setFormError(msg);
+        toast.error(msg);
         setLoading(false);
         return;
       }
 
       toast.success("Signed in");
-      router.replace(redirectTo);
+      // Full navigation ensures fresh auth cookies are attached and avoids stale prefetched redirects
+      window.location.assign(redirectTo);
     } catch {
-      toast.error("Unable to sign in. Please try again.");
+      const msg = "Unable to sign in. Please check your connection and try again.";
+      setFormError(msg);
+      toast.error(msg);
       setLoading(false);
     }
   }
@@ -220,6 +227,12 @@ function LoginContent() {
               </div>
             )}
 
+            {formError && (
+              <div className="rounded-2xl border border-rose-200 bg-rose-50/90 px-3.5 py-2 text-xs text-rose-700 text-center">
+                {formError}
+              </div>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-3.5">
               <div className="space-y-1">
                 <Label htmlFor="identifier" className="text-xs font-medium text-slate-700 pl-1">
@@ -234,6 +247,9 @@ function LoginContent() {
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
                     autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     className="h-11 rounded-2xl border-white/95 bg-white/75 pl-10 pr-4 text-sm shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)] focus-visible:bg-white"
                     required
                   />
