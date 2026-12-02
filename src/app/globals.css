@@ -1,0 +1,97 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+:root {
+  /* Iridescent Pastel Mesh + Crisp White Cards & Obsidian Pill Accents */
+  --background: #f3f6fb;
+  --foreground: #1e2430;
+  --card: rgba(255, 255, 255, 0.86);
+  --card-foreground: #1e2430;
+  --popover: #ffffff;
+  --popover-foreground: #1e2430;
+  --primary: #181c24;
+  --primary-foreground: #ffffff;
+  --secondary: rgba(255, 255, 255, 0.72);
+  --secondary-foreground: #334155;
+  --muted: #eef2f7;
+  --muted-foreground: #64748b;
+  --accent: #181c24;
+  --accent-foreground: #ffffff;
+  --destructive: #dc6874;
+  --destructive-foreground: #ffffff;
+  --success: #3e9d7a;
+  --warning: #d48947;
+  --border: rgba(255, 255, 255, 0.88);
+  --input: #dce4ef;
+  --ring: #94a3b8;
+  --radius: 1.25rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-heading: "Poppins", "Inter", "Segoe UI", system-ui, sans-serif;
+}
+
+/* Fast static iridescent pastel mesh matching reference screenshot (no fixed lag) */
+.pastel-mesh-bg {
+  background-color: #f3f6fb;
+  background-image:
+    radial-gradient(at 10% 10%, #e4f4ec 0px, transparent 48%),
+    radial-gradient(at 52% 20%, #e1ecfc 0px, transparent 48%),
+    radial-gradient(at 88% 15%, #eae3fb 0px, transparent 48%),
+    radial-gradient(at 55% 58%, #cfc7f7 0px, transparent 46%),
+    radial-gradient(at 14% 84%, #ebe8fc 0px, transparent 48%),
+    radial-gradient(at 52% 88%, #fcedd6 0px, transparent 46%),
+    radial-gradient(at 88% 85%, #d6f1ea 0px, transparent 48%);
+}
+
+body {
+  background-color: #f3f6fb;
+  background-image:
+    radial-gradient(at 10% 10%, #e4f4ec 0px, transparent 48%),
+    radial-gradient(at 52% 20%, #e1ecfc 0px, transparent 48%),
+    radial-gradient(at 88% 15%, #eae3fb 0px, transparent 48%),
+    radial-gradient(at 55% 58%, #cfc7f7 0px, transparent 46%),
+    radial-gradient(at 14% 84%, #ebe8fc 0px, transparent 48%),
+    radial-gradient(at 52% 88%, #fcedd6 0px, transparent 46%),
+    radial-gradient(at 88% 85%, #d6f1ea 0px, transparent 48%);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, .font-heading {
+  font-family: var(--font-heading);
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -7px, 0);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 5.5s ease-in-out infinite;
+}

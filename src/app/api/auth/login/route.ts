@@ -1,0 +1,159 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { checkRateLimit } from "@/lib/rate-limit";
+
+const loginSchema = z.object({
+  identifier: z.string().trim().min(2).max(120),
+  password: z.string().min(1).max(200),
+});
+
+export async function POST(req: NextRequest) {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const rl = checkRateLimit(`login:${ip}`, 25, 60_000);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many login attempts. Please wait a minute." },
+      { status: 429 }
+    );
+  }
+
+  try {
+    const body = await req.json();
+    const parsed = loginSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Please enter valid login credentials." },
+        { status: 400 }
+      );
+    }
+
+    const identifier = parsed.data.identifier.toLowerCase();
+    const password = parsed.data.password;
+    const isEmail = identifier.includes("@");
+
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const hasAdmin =
+      Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL) &&
+      Boolean(serviceKey) &&
+      !serviceKey!.startsWith("PASTE_YOUR_");
+
+    const supabase = await createClient();
+
+    if (isEmail) {
+      // Run signInWithPassword and active-status lookup concurrently to cut login latency in half
+      const signInPromise = supabase.auth.signInWithPassword({
+        email: identifier,
+        password,
+      });
+
+      const statusPromise = hasAdmin
+        ? createAdminClient()
+            .from("profiles")
+            .select("is_active, organizations(is_active)")
+            .eq("email", identifier)
+            .maybeSingle()
+        : Promise.resolve({ data: null, error: null });
+
+      const [{ error: signInError }, { data: profileRow, error: profileError }] = await Promise.all([
+        signInPromise,
+        statusPromise,
+      ]);
+
+      if (profileError && (profileError.code === "PGRST205" || profileError.code === "42P01")) {
+        return NextResponse.json(
+          {
+            error:
+              "Database tables are not created yet. Run supabase/setup_all_with_demo.sql in Supabase SQL Editor.",
+          },
+          { status: 503 }
+        );
+      }
+
+      if (profileRow) {
+        const orgRecord = Array.isArray(profileRow.organizations)
+          ? profileRow.organizations[0]
+          : profileRow.organizations;
+
+        if (!profileRow.is_active || (orgRecord && !orgRecord.is_active)) {
+          await supabase.auth.signOut();
+          return NextResponse.json(
+            { error: "This account is deactivated. Contact your Main Consultant." },
+            { status: 403 }
+          );
+        }
+      }
+
+      if (signInError) {
+        return NextResponse.json(
+          { error: signInError.message || "Invalid credentials" },
+          { status: 401 }
+        );
+      }
+
+      return NextResponse.json({ ok: true });
+    }
+
+    if (!hasAdmin) {
+      return NextResponse.json(
+        {
+          error:
+            "Paste your full unmasked SUPABASE_SERVICE_ROLE_KEY (sb_secret_...) into .env.local.",
+        },
+        { status: 503 }
+      );
+    }
+
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("profiles")
+      .select("email, is_active, organizations(is_active)")
+      .eq("username", identifier)
+      .maybeSingle();
+
+    if (error) {
+      if (error.code === "PGRST205" || error.code === "42P01") {
+        return NextResponse.json(
+          {
+            error:
+              "Database tables are not created yet. Run supabase/setup_all_with_demo.sql in Supabase SQL Editor.",
+          },
+          { status: 503 }
+        );
+      }
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    if (!data?.email) {
+      return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
+    }
+
+    const orgRecord = Array.isArray(data.organizations)
+      ? data.organizations[0]
+      : data.organizations;
+
+    if (!data.is_active || (orgRecord && !orgRecord.is_active)) {
+      return NextResponse.json(
+        { error: "This account is deactivated. Contact your Main Consultant." },
+        { status: 403 }
+      );
+    }
+
+    const { error: signInError } = await supabase.auth.signInWithPassword({
+      email: data.email,
+      password,
+    });
+
+    if (signInError) {
+      return NextResponse.json(
+        { error: signInError.message || "Invalid credentials" },
+        { status: 401 }
+      );
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch {
+    return NextResponse.json({ error: "Unable to sign in. Please try again." }, { status: 500 });
+  }
+}
